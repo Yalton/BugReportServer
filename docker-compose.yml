@@ -1,0 +1,25 @@
+services:
+  # Public — expose this port to the internet / tunnel
+  api:
+    build: .
+    ports:
+      - "8080:8080"
+    volumes:
+      - dbdata:/app/data
+    environment:
+      - BUG_REPORT_TOKEN=${BUG_REPORT_TOKEN}
+    command: ["uvicorn", "api:app", "--host", "0.0.0.0", "--port", "8080"]
+    restart: unless-stopped
+
+  # Private — only bind to local network
+  viewer:
+    build: .
+    ports:
+      - "127.0.0.1:8081:8081"
+    volumes:
+      - dbdata:/app/data
+    command: ["uvicorn", "viewer:app", "--host", "0.0.0.0", "--port", "8081"]
+    restart: unless-stopped
+
+volumes:
+  dbdata:

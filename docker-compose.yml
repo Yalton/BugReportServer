@@ -15,7 +15,7 @@ services:
   viewer:
     build: .
     ports:
-      - "127.0.0.1:8081:8081"
+      - "${VIEWER_BIND:-127.0.0.1:8081}:8081"
     volumes:
       - dbdata:/app/data
     command: ["uvicorn", "viewer:app", "--host", "0.0.0.0", "--port", "8081"]

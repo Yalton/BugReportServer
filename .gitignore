@@ -2,3 +2,7 @@
 *.db
 __pycache__/
 data/
+
+# Host-specific compose overrides
+docker-compose.override.yml
+*.bak

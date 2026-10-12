@@ -37,11 +37,15 @@ uvicorn viewer:app --host 127.0.0.1 --port 8081
 | Variable | Required | Description |
 |----------|----------|-------------|
 | `BUG_REPORT_TOKEN` | Yes | Shared secret — must match `BEARER_TOKEN` in `BugReportService.cs` |
+| `API_BIND` | No | Host address and port for the API (default `8080`, all interfaces) |
+| `VIEWER_BIND` | No | Host address and port for the viewer (default `127.0.0.1:8081`) |
 | `DB_PATH` | No | SQLite path (default: `reports.db`, Docker uses `/app/data/reports.db`) |
 
 ## API
 
-### POST /api/report?auth=TOKEN
+### POST /api/report
+
+Send the token as `Authorization: Bearer TOKEN`.
 
 ```json
 {
@@ -55,6 +59,17 @@ uvicorn viewer:app --host 127.0.0.1 --port 8081
 
 Returns `{"success": true}` on 200, `{"detail": "Unauthorized"}` on 401.
 
+Limits: `category` must be one of Bug, Crash, Feedback, Suggestion;
+`description` is 1-8000 characters; `os` and `engine_version` at most 200;
+`timestamp` at most 64. A violation returns 422. Bodies over 64 KB are refused
+with 413, and a POST without `Content-Length` with 411.
+
+The old form `POST /api/report?auth=TOKEN` still works for game builds that
+send it, but it puts the token in proxy access logs and logs a warning. Remove
+it once no released build uses it.
+
+There are no `/docs`, `/redoc` or `/openapi.json` endpoints.
+
 ## Viewer
 
 Browse to `http://127.0.0.1:8081` to see reports. Features:
@@ -63,11 +78,27 @@ Browse to `http://127.0.0.1:8081` to see reports. Features:
 - Checkbox to toggle resolved status
 - Color-coded category badges (Bug, Crash, Feedback, Suggestion)
 
-To make the viewer accessible from other LAN machines, change the port binding in `docker-compose.yml`:
+The viewer has no login. All report fields are HTML-escaped, and the toggle
+form refuses cross-site posts.
 
-```yaml
-ports:
-  - "0.0.0.0:8081:8081"  # or use your LAN IP
+To reach it from other LAN machines, set `VIEWER_BIND` in `.env` to the host's
+LAN address, e.g. `VIEWER_BIND=192.168.50.149:8081`. Avoid a bare `8081`: that
+also publishes the viewer on the host's global IPv6 address.
+
+## Running as non-root
+
+The image runs as uid 10001. A `dbdata` volume created by an older image is
+owned by root, so chown it once before deploying this version:
+
+```bash
+sudo chown -R 10001:10001 "$(docker volume inspect -f '{{ .Mountpoint }}' bugreportserver_dbdata)"
+```
+
+## Tests
+
+```bash
+pip install -r requirements.txt -r requirements-dev.txt
+python -m pytest -q tests
 ```
 
 ## Deployment

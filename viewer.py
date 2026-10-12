@@ -1,11 +1,14 @@
 """Private report viewer. Keep on local network only."""
 
-from fastapi import FastAPI, Request
+from html import escape
+from urllib.parse import urlsplit
+
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
 from db import get_db
 
-app = FastAPI()
+app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 
 BADGE_COLORS = {
     "Bug": "#dc3545",
@@ -20,8 +23,18 @@ def index(request: Request, filter: str = "all"):
     return view_reports(request, filter)
 
 
+def _same_origin(request: Request) -> bool:
+    """Refuse cross-site form posts: a page elsewhere must not toggle reports."""
+    source = request.headers.get("origin") or request.headers.get("referer")
+    if not source:
+        return True
+    return urlsplit(source).netloc == request.headers.get("host")
+
+
 @app.post("/reports/{report_id}/toggle")
-def toggle_report(report_id: int):
+def toggle_report(report_id: int, request: Request):
+    if not _same_origin(request):
+        raise HTTPException(status_code=403, detail="Cross-origin request refused")
     db = get_db()
     db.execute("UPDATE reports SET resolved = 1 - resolved WHERE id = ?", (report_id,))
     db.commit()
@@ -31,6 +44,8 @@ def toggle_report(report_id: int):
 
 @app.get("/reports", response_class=HTMLResponse)
 def view_reports(request: Request, filter: str = "all"):
+    if filter not in ("all", "open", "resolved"):
+        filter = "all"
     db = get_db()
     if filter == "open":
         rows = db.execute("SELECT * FROM reports WHERE resolved = 0 ORDER BY id DESC").fetchall()
@@ -42,16 +57,17 @@ def view_reports(request: Request, filter: str = "all"):
 
     table_rows = ""
     for r in rows:
+        # Report fields come from the public API: escape every one of them.
         color = BADGE_COLORS.get(r["category"], "#6c757d")
         checked = "checked" if r["resolved"] else ""
         table_rows += f"""
         <tr>
             <td>{r["id"]}</td>
-            <td><span class="badge" style="background:{color}">{r["category"]}</span></td>
-            <td class="desc">{r["description"]}</td>
-            <td>{r["os"] or ""}</td>
-            <td>{r["engine_version"] or ""}</td>
-            <td>{r["received_at"]}</td>
+            <td><span class="badge" style="background:{color}">{escape(r["category"])}</span></td>
+            <td class="desc">{escape(r["description"])}</td>
+            <td>{escape(r["os"] or "")}</td>
+            <td>{escape(r["engine_version"] or "")}</td>
+            <td>{escape(r["received_at"])}</td>
             <td>
                 <form method="post" action="/reports/{r["id"]}/toggle">
                     <input type="checkbox" onchange="this.form.submit()" {checked}>

@@ -9,6 +9,12 @@ services:
     environment:
       - BUG_REPORT_TOKEN=${BUG_REPORT_TOKEN}
     command: ["uvicorn", "api:app", "--host", "0.0.0.0", "--port", "8080"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health', timeout=4)"]
+      interval: 30s
+      timeout: 5s
+      start_period: 30s
+      retries: 3
     restart: unless-stopped
 
   # Private — only bind to local network
@@ -19,6 +25,12 @@ services:
     volumes:
       - dbdata:/app/data
     command: ["uvicorn", "viewer:app", "--host", "0.0.0.0", "--port", "8081"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8081/health', timeout=4)"]
+      interval: 30s
+      timeout: 5s
+      start_period: 30s
+      retries: 3
     restart: unless-stopped
 
 volumes:

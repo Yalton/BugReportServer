@@ -3,6 +3,7 @@
 import hmac
 import logging
 import os
+import sqlite3
 from datetime import datetime, timezone
 from typing import Literal
 
@@ -10,7 +11,7 @@ from fastapi import FastAPI, Header, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
-from db import get_db
+from db import check, get_db
 
 log = logging.getLogger("uvicorn.error")
 
@@ -55,6 +56,17 @@ def _token_from(authorization: str | None, auth: str | None) -> str | None:
         log.warning("report authenticated with deprecated ?auth= query parameter")
         return auth
     return None
+
+
+@app.get("/health")
+def health():
+    """For the container health check: 200 only while the database can be read."""
+    try:
+        check()
+    except sqlite3.Error:
+        log.exception("health check failed")
+        raise HTTPException(status_code=503, detail="Database unavailable") from None
+    return {"ok": True}
 
 
 @app.post("/api/report")

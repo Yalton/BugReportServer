@@ -20,3 +20,12 @@ def get_db() -> sqlite3.Connection:
         )
     """)
     return conn
+
+
+def check() -> None:
+    """Read from the database; raises when it cannot be read."""
+    conn = get_db()
+    try:
+        conn.execute("SELECT 1 FROM reports LIMIT 1").fetchone()
+    finally:
+        conn.close()

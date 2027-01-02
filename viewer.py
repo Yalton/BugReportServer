@@ -1,12 +1,16 @@
 """Private report viewer. Keep on local network only."""
 
+import logging
+import sqlite3
 from html import escape
 from urllib.parse import urlsplit
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
-from db import get_db
+from db import check, get_db
+
+log = logging.getLogger("uvicorn.error")
 
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 
@@ -16,6 +20,17 @@ BADGE_COLORS = {
     "Feedback": "#0d6efd",
     "Suggestion": "#198754",
 }
+
+
+@app.get("/health")
+def health():
+    """For the container health check: 200 only while the database can be read."""
+    try:
+        check()
+    except sqlite3.Error:
+        log.exception("health check failed")
+        raise HTTPException(status_code=503, detail="Database unavailable") from None
+    return {"ok": True}
 
 
 @app.get("/", response_class=HTMLResponse)
